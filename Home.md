@@ -67,9 +67,81 @@ When request come to the Server firstly it goes to the primary filters. Primary 
 * "a/*/b" similarly, first and third need to be equal, second can be anything
 * "a/" url must starts with a then can go anything
 * "a/b/" as above, must just need to start with a, then b now
+
 After request is matched it goes through ToFilterRequestHandler of which implementation you must provide:
 ```java
 public interface ToFilterRequestHandler {
     Response handle(Request request);
 }
 ```
+Simple example:
+```java
+public class AuthorizationHandler implements ToFilterRequestHandler {
+
+    private static final String SECRET_TOKEN = "token";
+
+    @Override
+    public Response handle(Request request) {
+	if (!request.hasHeader(HeaderKey.AUTHORIZATION)) {
+	    return new EmptyResponse(ResponseCode.FORBIDDEN);
+	}
+	String token = request.getHeader(HeaderKey.AUTHORIZATION);
+	boolean valid = token.equals(SECRET_TOKEN);
+	if (!valid) {
+	    return new EmptyResponse(ResponseCode.FORBIDDEN);
+	}
+	System.out.println("Secret header of " + token + " is valid");
+	return new EmptyResponse(ResponseCode.OK);
+    }
+
+}
+```
+If you return ok response, which is response with the code in 200 - 299 range, request will go to next filter or to resolver. In other case, request is interpreted as wrong one and its response is returned to client.
+## Customization
+   While reading you may recognized that most of the abstractions use by Server are interfaces, so if you neeed, you can customize a lot. For example, you can create Server by this constructor:
+```java
+public Server(ServerConfiguration serverConfiguration, RequestResponseParser requestReponseParser,
+    List<RequestResolver> requestsResolvers, List<RequestFilter> requestFilters) {
+         this(serverConfiguration, Executors.newCachedThreadPool(), requestReponseParser, requestsResolvers,
+         requestFilters);
+}
+```
+As you can see there is RequestResponseParser, which is again interface:
+```java
+public interface RequestResponseParser {
+
+    Request read(InputStream inputStream) throws IOException;
+
+    byte[] write(Response response);
+}
+```
+If you are not happy with defualt HttpOneParser you can implement your own parsing performance. Note tough, that if you use your own parser cors headers if set in ServerConfiguration will not be added. Response is write only by above interface. If you want to use default parser but add some custom headers to every response:
+```java
+public Server(ServerConfiguration serverConfiguration, List<RequestResolver> requestsResolvers,
+     List<RequestFilter> requestFilters, List<Header> additionalResponseHeaders)
+```
+Lastly, you can implement you own UrlPattern nad its parsing logic. In case of resolving request, just implement:
+```java
+public interface UrlPatternParser {
+
+    boolean match(String url, String urlPattern);
+    
+    Pairs readPathVariables(String url, String urlPattern);
+    
+    Pairs readParameters(String url);
+    
+    boolean hasParameters(String urlPattern);
+    
+    boolean hasPathVariables(String urlPattern);
+}
+```
+Or/and customize you FilterUrlPattern:
+```java
+public interface FilterUrlPatternParser {
+
+    boolean isPrimary(String urlPattern);
+
+    boolean match(String url, String urlPattern);
+}
+```
+In 99% cases all you need is provided, default implementations, but as you can see it is easy to customize almost all of the logic.
