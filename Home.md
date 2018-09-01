@@ -166,4 +166,4 @@ public Server(ServerConfiguration serverConfiguration, Executor executor, List<R
    List<RequestFilter> requestFilters)
 ```
 ## Examples
-Check example package.
+Check example package. There is ServerApplication which have main method. You can run is as simple Java Application which will start the Server.
