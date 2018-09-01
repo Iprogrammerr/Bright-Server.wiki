@@ -1,11 +1,19 @@
 ## Starting Server
- Server server = new Server(serverConfiguration, requestResolvers, requestFilters);
-
+```java
+Server server = new Server(serverConfiguration, requestResolvers, requestFilters);
+server.start();
+```
+Note that it will run as long as virtual machine is up, so use separate thread if you need to. If you want to make sure that everything is closed properly before terminating vm: 
+```java
+Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+    server.stop();
+}));
+```
 ## Configuration
 #defaults to empty string  
 contextPath=  
 #defaults to 8080  
-port=
+port=  
 #whether to add cors specific headers in response and handle JavaScript OPTIONS request  
 addCorsHeaders=true  
 #All defaults to * and are used only if addCorsHeaders is set to true.  
@@ -13,7 +21,7 @@ allowedOrigin=*
 allowedMethods=*  
 allowedHeaders=*  
 
-Above is needed as properties file:  
+Above is needed as Plain Old Java properties file:  
  ServerConfiguration serverConfiguration = new ServerConfiguration(properties);
  
  ## Request Resolver
@@ -23,7 +31,7 @@ List<RequestResolver> requestResolvers = new ArrayList<>();
 RequestResolver helloResolver = new RequestResolver("hello/{id:int}", RequestMethod.GET, urlPatternParser, new HelloHandler());
 requestResolvers.add(helloResolver);
  ```
- First argument is urlPattern which, together with request method will be used to resolve request by UrlPatternParser interface. If it will be successfully resolved RequestHandler, in example HelloHandler, will handle request. Bright Server provide TypedUrlPatternParser, which works as follows. For pathVariables {key:value} in any part of the url where you expect variable of certain types. Valid types are defined by UrlPatternType and are basically java primitives. It works similarly for query parameters. 
+ First argument is url pattern which, together with request method will be used to resolve request by UrlPatternParser interface. If it will be successfully resolved RequestHandler, in example HelloHandler, will handle request. Bright Server provide TypedUrlPatternParser, which works as follows. For pathVariables {key:value} in any part of the url where you expect variable of certain types. Valid types are defined by UrlPatternType and are basically java primitives. It works similarly for query parameters. 
  ```java
  RequestResolver helloResolver = new RequestResolver("hello?message=string", RequestMethod.GET, urlPatternParser, new HelloHandler());
  ```
@@ -128,7 +136,7 @@ public interface UrlPatternParser {
     
     Pairs readPathVariables(String url, String urlPattern);
     
-    Pairs readParameters(String url);
+    Pairs readParameters(String url, String urlPattern);
     
     boolean hasParameters(String urlPattern);
     
@@ -145,3 +153,14 @@ public interface FilterUrlPatternParser {
 }
 ```
 In 99% cases all you need is provided, default implementations, but as you can see it is easy to customize almost all of the logic.
+## Optimization
+Server is listening on one thread, but every request is handled on separate on provided by Java's Executor interface:
+```java
+Socket socket = serverSocket.accept();
+executor.execute(getRequestHandler(socket));
+```
+By default it is provided by Executors.newCachedThreadPool(), which probably will be enough for most cases, but if you need/want to change it, just create Server using constructor:
+```java
+public Server(ServerConfiguration serverConfiguration, Executor executor, List<RequestResolver> requestsResolvers, 
+   List<RequestFilter> requestFilters)
+```
