@@ -1,14 +1,12 @@
 ## Starting Server
 ```java
 Server server = new Server(serverConfiguration, requestResolvers, requestFilters);
-server.start();
-```
-Note that it will run as long as virtual machine is up, so use separate thread if you need to. If you want to make sure that everything is closed properly before terminating vm: 
-```java
 Runtime.getRuntime().addShutdownHook(new Thread(() -> {
     server.stop();
 }));
+server.start();
 ```
+Note that it will block current thread for as long as virtual machine is running, so use separate thread if you need to.
 ## Configuration
 #defaults to empty string  
 contextPath=  
