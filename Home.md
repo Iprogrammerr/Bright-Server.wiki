@@ -46,7 +46,7 @@ ConditionalRespondent helloRespondent = new HttpRespondent("hello/{id:int}", get
 respondents.add(helloRespondent);
  ```
  First argument is url pattern which, together with request method, will be used to determine whether or not particualar 
-instance of respondent should respond to request. By default HttpRespondent use TypedUrlPattern to determine whether or not he should respond to request nad for reading its parameters and variables. It works as follows. For path variables {key:type} in any part of the url will be bind to (try to) parameter with given key and of described type. Valid types are defined by UrlPatternType and are basically java primitives. From example above "hello/{id:int}" you have guarantee that at the moment of responding to request path variable with key id and of type int will be accessible. It works similarly for query parameters:
+instance of respondent should respond to request. By default HttpRespondent use TypedUrlPattern to determine whether or not he should respond to request and read its parameters and variables. It works as follows. For path variables {key:type} in any part of the url will be bind to (try to) parameter with given key and of described type. Valid types are defined by UrlPatternType and are basically java primitives. From example above "hello/{id:int}" you have guarantee that at the moment of responding to request path variable with key id and of type int will be accessible. It works similarly for query parameters:
  ```java
 ConditionalRespondent helloRespondent = new HttpRespondent("hello?message=string", get, urlPatternParser, new HelloRespondent());
  ```
