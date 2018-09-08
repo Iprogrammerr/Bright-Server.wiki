@@ -1,6 +1,6 @@
 ## Starting Server
 ```java
-Server server = new Server(serverConfiguration, requestResolvers, requestFilters);
+Server server = new Server(serverConfiguration, respondents, filters);
 Runtime.getRuntime().addShutdownHook(new Thread(() -> {
     server.stop();
 }));
@@ -12,6 +12,8 @@ Note that it will block current thread for as long as virtual machine is running
 contextPath=  
 #defaults to 8080  
 port=  
+#defaults to 5000(milliseconds)    
+timeout=  
 #whether to add cors specific headers in response and handle JavaScript OPTIONS request  
 addCorsHeaders=true  
 #All defaults to * and are used only if addCorsHeaders is set to true.  
@@ -20,135 +22,148 @@ allowedMethods=*
 allowedHeaders=*  
 
 Above is needed as Plain Old Java properties file:  
- ServerConfiguration serverConfiguration = new ServerConfiguration(properties);
- 
- ## Request Resolver
- 
+```java
+ServerConfiguration serverConfiguration = new BrightServerConfiguration(properties);
+```
+It is an interface, so if you do not like above you can easily create your own configuration:
  ```java
-List<RequestResolver> requestResolvers = new ArrayList<>();
-RequestResolver helloResolver = new RequestResolver("hello/{id:int}", RequestMethod.GET, urlPatternParser, new HelloHandler());
-requestResolvers.add(helloResolver);
- ```
- First argument is url pattern which, together with request method, will be used to resolve request by UrlPatternParser.
-In case of success, RequestHandler(in example HelloHandler), will handle request. Bright Server provides TypedUrlPatternParser which implements UrlPatternParser and works as follows. For path variables {key:type} in any part of the url will be bind to (try to) parameter with given key and of described type. Valid types are defined by UrlPatternType and are basically java primitives. From example above "hello/{id:int}" you have guarantee that at the moment of handling request path variable with key id and of type int will be accessible. It works similarly for query parameters:
- ```java
-RequestResolver helloResolver = new RequestResolver("hello?message=string", RequestMethod.GET, urlPatternParser, new HelloHandler());
- ```
-Above will require message parameter. As already said, proper implementation of UrlPatterParser(which TypedUrlPatternParser is) guarantee that you will have all required by url pattern path variables and parameters at the moment of handling request.
- ```java
- public class HelloHandler implements RequestHandler {
+public interface ServerConfiguration {
 
-    @Override
-    public Response handle(ResolvedRequest request) {
-        int id = request.getPathVariable("id", Integer.class);
-        String message = request.getParameter("message", String.class);
-        message = "Received " + message + " from " + id;
-        return new PlainTextResponse(ResponseCode.OK, message);
-    }
+    String contextPath();
 
+    int port();
+
+    int timeout();
+
+    Cors cors();
 }
 ```
-## Request Filter
+ ## ConditionalRespondent
+ 
+ ```java
+List<ConditionalRespondent> respondents = new ArrayList<>();
+ConditionalRespondent helloRespondent = new HttpRespondent("hello/{id:int}", get, new HelloRespondent());
+respondents.add(helloRespondent);
+ ```
+ First argument is url pattern which, together with request method, will be used to determine whether or not particualar 
+instance of respondent should respond to request. By default HttpRespondent use TypedUrlPattern to determine whether or not he should respond to request nad for reading its parameters and variables. It works as follows. For path variables {key:type} in any part of the url will be bind to (try to) parameter with given key and of described type. Valid types are defined by UrlPatternType and are basically java primitives. From example above "hello/{id:int}" you have guarantee that at the moment of responding to request path variable with key id and of type int will be accessible. It works similarly for query parameters:
+ ```java
+ConditionalRespondent helloRespondent = new HttpRespondent("hello?message=string", get, urlPatternParser, new HelloRespondent());
+ ```
+Above will require message parameter. As already said, proper implementation of UrlPatter(which TypedUrlPattern is) guarantee that you will have all required by url pattern path variables and parameters at the moment of responding to request.
+ ```java
+public class HelloRespondent implements Respondent {
+
+    @Override
+    public Response respond(MatchedRequest request) throws Exception {
+	int id = request.pathVariable("id", Integer.class);
+	String message = "Hello number " + id;
+	return new OkResponse(new TextPlainContentTypeHeader(), message);
+    }
+}
+```
+## ConditionalRequestFilter
 ```java
-List<RequestFilter> requestFilters = new ArrayList<>();
-RequestFilter authorizationFilter = new RequestFilter("*", new AnyRequestMethodRule(), filterUrlPatternParser, 
-    new AuthorizationHandler());
-RequestFilter authorizationSecondFilter = new RequestFilter("hello/*",
-    new ListOfRequestMethodRule(RequestMethod.GET, RequestMethod.POST), filterUrlPatternParser,
-    new AuthorizationSecondFreePassHandler());
+List<ConditionalRequestFilter> requestFilters = new ArrayList<>();
+ConditionalRequestFilter authorizationFilter = new HttpRequestFilter("*", new AnyRequestMethodRule(),
+	new AuthorizationFilter());
+ConditionalRequestFilter authorizationSecondFilter = new HttpRequestFilter("hello/*",
+	new ListOfRequestMethodRule(get, post), new AuthorizationSecondFreePassFilter());
 requestFilters.add(authorizationFilter);
 requestFilters.add(authorizationSecondFilter);
 ```
-Filters work similarly to resolvers, but their purpose is different. First argument is again url pattern, second is RequestMethodRule which there are a few handful implementations provided, third is FilterUrlPatternParser for which we have StarSymbolFilterUrlPatternParser as implementation and the last of is very similiar to RequestHandler, ToFilterRequestHandler. Let's focus first on FilterUrlPatternParser:
+Filters work similarly to respondents, but their purpose is different. First argument is again url pattern, second is RequestMethodRule which there are a few handful implementations provided, third is ToFilterUrlPattern for which we have StarSymbolFilterUrlPattern as implementation and the last of is very similiar to Respondent, RequestFilter. Let's focus first on ToFilterUrlPattern:
 ```java
-public interface FilterUrlPatternParser {
-    
-    boolean isPrimary(String urlPattern);
+public interface ToFilterUrlPattern {
 
-    boolean match(String url, String urlPattern);
+    boolean isPrimary();
+
+    boolean match(String url);
 }
 ```
-When request come to the Server first it goes to the primary filters for which EVERY url is considered a match. Request method is checked separately. In case of StarSymbolFilterUrlPatternParser it understands url patterns as follows:
+When request come to the Server first it goes to the primary filters for which EVERY url is considered a match. Request method is checked separately. In case of StarSymbolFilterUrlPattern it understands url patterns as follows:
 * "*" primary, so match all 
 * "a/b/*" will need two first segments to be equal to a and b, third can be anything
 * "a/*/b" similarly, first and third need to be equal, second can be anything
 * "a/" url must starts with a and then there can go evertything, meaning both "a/b/c" nad "a/1" will be matched
 * "a/b/" as above, just needs to start with a and then b
 
-After request is matched it goes through ToFilterRequestHandler:
+After request is matched it goes through ConditionalRequestFilter:
 ```java
-public interface ToFilterRequestHandler {
-    Response handle(Request request);
+public interface RequestFilter {
+    Response filter(Request request) throws Exception;
 }
 ```
 Simple example:
 ```java
-public class AuthorizationHandler implements ToFilterRequestHandler {
+public class AuthorizationFilter implements RequestFilter {
 
     private static final String SECRET_TOKEN = "token";
+    private static final String AUTHORIZATION_HEADER = "Authorization";
 
     @Override
-    public Response handle(Request request) {
-	if (!request.hasHeader(HeaderKey.AUTHORIZATION)) {
-	    return new EmptyResponse(ResponseCode.FORBIDDEN);
+    public Response filter(Request request) throws Exception {
+	if (!request.hasHeader(AUTHORIZATION_HEADER)) {
+	    return new ForbiddenResponse();
 	}
-	String token = request.getHeader(HeaderKey.AUTHORIZATION);
+	String token = request.header(AUTHORIZATION_HEADER);
 	boolean valid = token.equals(SECRET_TOKEN);
 	if (!valid) {
-	    return new EmptyResponse(ResponseCode.FORBIDDEN);
+	    return new ForbiddenResponse();
 	}
-	System.out.println("Secret header of " + token + " is valid");
-	return new EmptyResponse(ResponseCode.OK);
+	return new OkResponse();
     }
 
 }
 ```
-If you return ok response, which is response with the code in 200 - 299 range, request will go to next filter or to resolver. In other case, request is interpreted as wrong one and its response is returned to client.
+If you return ok response, which is response with the code in 200 - 299 range, request will go to next filter or to respondent. In other case, request is interpreted as wrong one and its response is returned to a client.
 ## Customization
    While reading you may recognized that most of the abstractions use by Server are interfaces, so if you need, you can customize a lot of things. For example, you can create Server by this constructor:
 ```java
-public Server(ServerConfiguration serverConfiguration, RequestResponseParser requestReponseParser,
-    List<RequestResolver> requestsResolvers, List<RequestFilter> requestFilters) {
-         this(serverConfiguration, Executors.newCachedThreadPool(), requestReponseParser, requestsResolvers,
-         requestFilters);
+public Server(ServerConfiguration serverConfiguration, RequestResponseProtocol requestReponseParser,
+	    List<ConditionalRespondent> respondents, List<ConditionalRequestFilter> requestFilters) throws IOException {
+	this(serverConfiguration, Executors.newCachedThreadPool(), requestReponseParser, respondents, requestFilters);
 }
 ```
-As you can see there is RequestResponseParser, which is again an interface:
+As you can see there is RequestResponseProtocol, which is again an interface:
 ```java
-public interface RequestResponseParser {
+public interface RequestResponseProtocol {
 
-    Request read(InputStream inputStream) throws IOException;
+    Request read(InputStream inputStream) throws Exception;
 
-    byte[] write(Response response);
+    void write(OutputStream outputStream, Response response) throws Exception;
 }
 ```
-If you are not happy with defualt HttpOneParser you can implement your own parsing logic. Note though, that if you use your own parser cors headers if set in ServerConfiguration will not be added, because response is write only by this interface. If you want to use default parser but add some custom headers to every response:
+If you are not happy with default HttpOneProtocol you can implement your own reading requests and writing responses logic. Note though, that if you use your own cors headers if set in ServerConfiguration will not be added, because response is write only by this interface. If you want to use default HttpOneProtocl but add some custom headers to every response:
 ```java
-public Server(ServerConfiguration serverConfiguration, List<RequestResolver> requestsResolvers,
-     List<RequestFilter> requestFilters, List<Header> additionalResponseHeaders)
+public Server(ServerConfiguration serverConfiguration, List<ConditionalRespondent> respondents,
+    List<ConditionalRequestFilter> requestFilters, List<Header> additionalResponeHeaders) throws IOException {
+      this(serverConfiguration, Executors.newCachedThreadPool(), new 
+        HttpOneProtocol(serverConfiguration.cors().toAddHeaders()), respondents, requestFilters);
+    }
 ```
-Lastly, you can implement you own UrlPattern nad its parsing logic. In case of resolving request, just implement:
+Lastly, you can implement you own UrlPattern. In case of determing if request will be handled by respondents, just implement:
 ```java
-public interface UrlPatternParser {
+public interface UrlPattern {
 
-    boolean match(String url, String urlPattern);
-    
-    Pairs readPathVariables(String url, String urlPattern);
-    
-    Pairs readParameters(String url, String urlPattern);
-    
-    boolean hasParameters(String urlPattern);
-    
-    boolean hasPathVariables(String urlPattern);
+    boolean match(String url);
+
+    KeysValues readPathVariables(String url);
+
+    KeysValues readParameters(String url);
+
+    boolean hasParameters();
+
+    boolean hasPathVariables();
 }
 ```
-Or/and customize you FilterUrlPattern:
+Or/and customize ToFilterUrlPattern:
 ```java
-public interface FilterUrlPatternParser {
+public interface ToFilterUrlPattern {
 
-    boolean isPrimary(String urlPattern);
+    boolean isPrimary();
 
-    boolean match(String url, String urlPattern);
+    boolean match(String url);
 }
 ```
 In 99% cases all you need is provided, default implementations, but as you can see it is easy to customize almost all of the logic.
@@ -156,12 +171,15 @@ In 99% cases all you need is provided, default implementations, but as you can s
 Server is listening on one thread, but every request is handled on separate one provided by Java's Executor interface:
 ```java
 Socket socket = serverSocket.accept();
-executor.execute(getRequestHandler(socket));
+executor.execute(handleConnection(socket));
 ```
 By default Bright Server use Executors.newCachedThreadPool(), which probably will be enough for most cases, but if you need/want to change it, just create Server as follows:
 ```java
-public Server(ServerConfiguration serverConfiguration, Executor executor, List<RequestResolver> requestsResolvers, 
-   List<RequestFilter> requestFilters)
+public Server(ServerConfiguration serverConfiguration, Executor executor, List<ConditionalRespondent> respondents,
+	  List<ConditionalRequestFilter> requestFilters) throws IOException {
+      this(serverConfiguration, executor, new HttpOneProtocol(serverConfiguration.cors().toAddHeaders()), respondents,
+	requestFilters);
+}
 ```
 ## Examples
 Check example package. There is ServerApplication which have main method. You can run is as simple Java Application which will start the Server.
