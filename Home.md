@@ -120,7 +120,7 @@ If you return ok response, which is response with the code in 200 - 299 range, r
 ## Customization
    While reading you may recognized that most of the abstractions use by Server are interfaces, so if you need, you can customize a lot of things. For example, you can create Server by this constructor:
 ```java
-public Server(ServerConfiguration serverConfiguration, RequestResponseProtocol requestReponseParser,
+public Server(ServerConfiguration serverConfiguration, RequestResponseProtocol requestReponseProtocol,
 	    List<ConditionalRespondent> respondents, List<ConditionalRequestFilter> requestFilters) throws IOException {
 	this(serverConfiguration, Executors.newCachedThreadPool(), requestReponseParser, respondents, requestFilters);
 }
@@ -134,13 +134,13 @@ public interface RequestResponseProtocol {
     void write(OutputStream outputStream, Response response) throws Exception;
 }
 ```
-If you are not happy with default HttpOneProtocol you can implement your own reading requests and writing responses logic. Note though, that if you use your own cors headers if set in ServerConfiguration will not be added, because response is write only by this interface. If you want to use default HttpOneProtocl but add some custom headers to every response:
+If you are not happy with default HttpOneProtocol you can implement your own reading requests and writing responses logic. Note though, that if you use your own cors headers if set in ServerConfiguration will not be added, because response is write only by this interface. If you want to use default HttpOneProtocol but add some custom headers to every response:
 ```java
 public Server(ServerConfiguration serverConfiguration, List<ConditionalRespondent> respondents,
     List<ConditionalRequestFilter> requestFilters, List<Header> additionalResponeHeaders) throws IOException {
       this(serverConfiguration, Executors.newCachedThreadPool(), new 
         HttpOneProtocol(serverConfiguration.cors().toAddHeaders()), respondents, requestFilters);
-    }
+}
 ```
 Lastly, you can implement you own UrlPattern. In case of determing if request will be handled by respondents, just implement:
 ```java
