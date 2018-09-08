@@ -139,7 +139,7 @@ If you are not happy with default HttpOneProtocol you can implement your own rea
 public Server(ServerConfiguration serverConfiguration, List<ConditionalRespondent> respondents,
     List<ConditionalRequestFilter> requestFilters, List<Header> additionalResponeHeaders) throws IOException {
       this(serverConfiguration, Executors.newCachedThreadPool(), new 
-        HttpOneProtocol(serverConfiguration.cors().toAddHeaders()), respondents, requestFilters);
+      HttpOneProtocol(serverConfiguration.cors().toAddHeaders()), respondents, requestFilters);
 }
 ```
 Lastly, you can implement you own UrlPattern. In case of determing if request will be handled by respondents, just implement:
