@@ -170,4 +170,4 @@ By default Bright Server use Executors.newCachedThreadPool(), which probably wil
 public Server(int port, int timeout, Executor executor, Connector connector)
 ```
 ## Examples
- [Examples package.](https://github.com/Iprogrammerr/BrightServer/tree/master/src/main/java/com/iprogrammerr/bright/server/example)
+   >[Examples package.](https://github.com/Iprogrammerr/BrightServer/tree/master/src/main/java/com/iprogrammerr/bright/server/example)
