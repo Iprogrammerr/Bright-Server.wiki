@@ -1,42 +1,57 @@
-## Starting Server
+## Basics
 ```java
-Server server = new Server(serverConfiguration, respondents, filters);
-Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-    server.stop();
-}));
+Server server = new Server(8080, 5000, connector);
 server.start();
 ```
 Note that it will block current thread for as long as virtual machine is running, so use separate thread if you need to.
-## Configuration
-#defaults to empty string  
-contextPath=  
-#defaults to 8080  
-port=  
-#defaults to 5000(milliseconds)    
-timeout=  
-#whether to add cors specific headers in response and handle JavaScript OPTIONS request  
-addCorsHeaders=true  
-#All defaults to * and are used only if addCorsHeaders is set to true.  
-allowedOrigin=*  
-allowedMethods=*  
-allowedHeaders=*  
-
-Above is needed as Plain Old Java properties file:  
 ```java
-ServerConfiguration serverConfiguration = new BrightServerConfiguration(properties);
+Connector connector = new RequestResponseConnector(new HttpOneProtocol(), application);
 ```
-It is an interface, so if you do not like above you can easily create your own configuration:
- ```java
-public interface ServerConfiguration {
-
-    String contextPath();
-
-    int port();
-
-    int timeout();
-
-    Cors cors();
+Connector is a simple interface that handle socket every connection gived by the Server:
+```java
+public interface Connector {
+    Runnable plug(Socket socket);
 }
+```
+RequestResponseConnector is suited for most cases implementations that has list of Applications, to which he gives Requests and is receiving Responses, if any of the Applications is interested in it. He has access to Request/Response objects thanks to RequestResponseProtocol:
+
+```java 
+public interface RequestResponseProtocol {
+
+    Request read(InputStream inputStream) throws Exception;
+
+    void write(OutputStream outputStream, Response response) throws Exception;
+
+    boolean closeConnection(Request request);
+}
+``` 
+Application is even simpler:
+```java
+public interface Application {
+    Optional<Response> respond(Request request);
+}
+```
+It should return response if it is interested in responding to given request or nothing otherwise. For most cases, you probably will have just one instance of it. Having explained details, let's see how RequestResponseProtocol is using them:
+```java
+@Override
+public Runnable plug(Socket socket) {
+    return () -> {
+        try (InputStream inputStream = socket.getInputStream();
+            OutputStream outputStream = socket.getOutputStream()) {
+	    Request request = protocol.read(inputStream);
+            Response response = respond(request);
+	    protocol.write(outputStream, response);
+	    if (protocol.closeConnection(request)) {
+                socket.close();
+	    }
+	 } catch (Exception exception) {
+	     exception.printStackTrace();
+	     closeConnection(socket);
+        }
+    };
+}
+```
+That's the high level overview, now let's analyze the details.
 ```
  ## ConditionalRespondent
  
