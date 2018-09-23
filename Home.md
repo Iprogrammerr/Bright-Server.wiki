@@ -142,8 +142,8 @@ public class AuthorizationFilter implements RequestFilter {
 ```
 If you return ok response, which is response with the code in 200 - 299 range, request will go to next filter or to respondent. In other case, request is interpreted as wrong one and its response is returned to a client.
 ## Customization
-   While reading you may recognized that most of the used abstractions use are interfaces, so if you need, you can customize a lot of things. For example, if you do not like provided HttpOneProtocol you can give your own implementation of RequestResponseProtocol to RequestResponseConnector or even implement your own Connector and so on. 
-Lastly, you can implement you own UrlPattern. In case of determing if request will be handled by respondents, just implement:
+   While reading you may recognized that most of the used abstractions are interfaces, so if you need, you can customize almost everything. For example, if you do not like provided HttpOneProtocol you can create your own implementation of RequestResponseProtocol and give it to RequestResponseConnector or even implement your own Connector and so on. 
+You can provide UrlPattern implementation and have control over determining if request will be handled by a particular respondent.
 ```java
 public interface UrlPattern {
 
@@ -158,7 +158,7 @@ public interface UrlPattern {
     boolean hasPathVariables();
 }
 ```
-Or/and customize ToFilterUrlPattern:
+Or/and customize ToFilterUrlPattern.
 ```java
 public interface ToFilterUrlPattern {
 
@@ -167,7 +167,16 @@ public interface ToFilterUrlPattern {
     boolean match(String url);
 }
 ```
-In 99% cases all you need is provided, default implementations, but as you can see it is easy to customize almost all of the logic.
+Or/and customize FileUrlPattern.
+```java
+public interface FileUrlPattern {
+
+    boolean match(String url);
+
+    String filePath(String url);
+}
+```
+In 90% cases all you need is provided, default implementations, but as you can see it is very easy to change almost all of the logic.
 ## Optimization
 Server is listening on one thread, but every request is handled on separate one provided by Java's Executor interface:
 ```java
@@ -175,7 +184,7 @@ Socket socket = serverSocket.accept();
 socket.setSoTimeout(timeout);
 executor.execute(connector.plug(socket));
 ```
-By default Bright Server use Executors.newCachedThreadPool(), which probably will be enough for most cases, but if you need/want to change it, just create Server using constructor:
+By default Bright Server use Executors.newCachedThreadPool(), which probably will be enough for most cases, but if you need/want to change it, just create Server using constructor.
 ```java
 public Server(int port, int timeout, Executor executor, Connector connector)
 ```
