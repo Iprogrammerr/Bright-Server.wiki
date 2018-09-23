@@ -31,7 +31,7 @@ public interface Application {
     Optional<Response> respond(Request request);
 }
 ```
-It should return response if it is interested in responding to given request or nothing otherwise. For most cases, you probably will have just one instance of it. Having explained details, let's see how RequestResponseProtocol is using them:
+It should return response if it is interested in responding to given request or nothing otherwise. For most cases, you probably will have just one instance of it. BrightServer provides WebApplication which implements Application and will be good enough for most use cases, but you can provide your own implementation. Having explained details, let's see how RequestResponseProtocol is using them:
 ```java
 @Override
 public Runnable plug(Socket socket) {
@@ -52,7 +52,6 @@ public Runnable plug(Socket socket) {
 }
 ```
 That's the high level overview, now let's analyze the details.
-```
  ## ConditionalRespondent
  
  ```java
@@ -60,7 +59,7 @@ List<ConditionalRespondent> respondents = new ArrayList<>();
 ConditionalRespondent helloRespondent = new HttpRespondent("hello/{id:int}", get, new HelloRespondent());
 respondents.add(helloRespondent);
  ```
- First argument is url pattern which, together with request method, will be used to determine whether or not particualar 
+ First argument is url pattern which, together with request method, will be used to determine whether or not particular 
 instance of respondent should respond to request. By default HttpRespondent use TypedUrlPattern to determine whether or not he should respond to request and read its parameters and variables. It works as follows. For path variables {key:type} in any part of the url will be bind to (try to) parameter with given key and of described type. Valid types are defined by UrlPatternType and are basically java primitives. From example above "hello/{id:int}" you have guarantee that at the moment of responding to request path variable with key id and of type int will be accessible. It works similarly for query parameters:
  ```java
 ConditionalRespondent complexRespondent = new HttpRespondent("complex/search?message=string&scale=float", post, new ComplexUrlRespondent());
@@ -133,30 +132,7 @@ public class AuthorizationFilter implements RequestFilter {
 ```
 If you return ok response, which is response with the code in 200 - 299 range, request will go to next filter or to respondent. In other case, request is interpreted as wrong one and its response is returned to a client.
 ## Customization
-   While reading you may recognized that most of the abstractions use by Server are interfaces, so if you need, you can customize a lot of things. For example, you can create Server by this constructor:
-```java
-public Server(ServerConfiguration serverConfiguration, RequestResponseProtocol requestReponseProtocol,
-	    List<ConditionalRespondent> respondents, List<ConditionalRequestFilter> requestFilters) throws IOException {
-	this(serverConfiguration, Executors.newCachedThreadPool(), requestReponseParser, respondents, requestFilters);
-}
-```
-As you can see there is RequestResponseProtocol, which is again an interface:
-```java
-public interface RequestResponseProtocol {
-
-    Request read(InputStream inputStream) throws Exception;
-
-    void write(OutputStream outputStream, Response response) throws Exception;
-}
-```
-If you are not happy with default HttpOneProtocol you can implement your own reading requests and writing responses logic. Note though, that if you use your own cors headers if set in ServerConfiguration will not be added, because response is write only by this interface. If you want to use default HttpOneProtocol but add some custom headers to every response:
-```java
-public Server(ServerConfiguration serverConfiguration, List<ConditionalRespondent> respondents,
-    List<ConditionalRequestFilter> requestFilters, List<Header> additionalResponeHeaders) throws IOException {
-      this(serverConfiguration, Executors.newCachedThreadPool(), new 
-      HttpOneProtocol(serverConfiguration.cors().toAddHeaders()), respondents, requestFilters);
-}
-```
+   While reading you may recognized that most of the used abstractions use are interfaces, so if you need, you can customize a lot of things. For example, if you do not like provided HttpOneProtocol you can give your own implementation of RequestResponseProtocol to RequestResponseConnector or even implement your own Connector and so on. 
 Lastly, you can implement you own UrlPattern. In case of determing if request will be handled by respondents, just implement:
 ```java
 public interface UrlPattern {
@@ -186,15 +162,12 @@ In 99% cases all you need is provided, default implementations, but as you can s
 Server is listening on one thread, but every request is handled on separate one provided by Java's Executor interface:
 ```java
 Socket socket = serverSocket.accept();
-executor.execute(handleConnection(socket));
+socket.setSoTimeout(timeout);
+executor.execute(connector.plug(socket));
 ```
-By default Bright Server use Executors.newCachedThreadPool(), which probably will be enough for most cases, but if you need/want to change it, just create Server as follows:
+By default Bright Server use Executors.newCachedThreadPool(), which probably will be enough for most cases, but if you need/want to change it, just create Server using constructor:
 ```java
-public Server(ServerConfiguration serverConfiguration, Executor executor, List<ConditionalRespondent> respondents,
-	  List<ConditionalRequestFilter> requestFilters) throws IOException {
-      this(serverConfiguration, executor, new HttpOneProtocol(serverConfiguration.cors().toAddHeaders()), respondents,
-	requestFilters);
-}
+public Server(int port, int timeout, Executor executor, Connector connector)
 ```
 ## Examples
-Check example package. There is ServerApplication which have main method. You can run is as simple Java Application which will start the Server.
+ [Examples package.](https://github.com/Iprogrammerr/BrightServer/tree/master/src/main/java/com/iprogrammerr/bright/server/example)
