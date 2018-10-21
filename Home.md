@@ -18,7 +18,7 @@ RequestResponseConnection is suited for most cases implementation that has a lis
 ```java 
 public interface RequestResponseProtocol {
 
-    Request read(InputStream inputStream) throws Exception;
+    Request request(InputStream inputStream) throws Exception;
 
     void write(OutputStream outputStream, Response response) throws Exception;
 
