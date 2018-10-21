@@ -130,71 +130,71 @@ public final class ToFilterRequestRule implements FilterRule {
 
 }
 ```
-Now, let's focus first on ToFilterUrlPattern:
+Now, let's focus first on FilterUrlPattern:
 ```java
-public interface ToFilterUrlPattern {
+public interface FilterUrlPattern {
 
     boolean isPrimary();
 
-    boolean match(String url);
+    boolean isMatched(String url);
 }
 ```
-When request come to the Server first it goes to the primary filters for which EVERY url is considered a match. Request method is checked separately. In case of StarSymbolFilterUrlPattern it understands url patterns as follows:
+When request come to the Server at first it goes to the primary filters for which EVERY url is considered a match. Request method is checked separately. In case of AsteriskFilterUrlPattern it understands url patterns as follows:
 * "*" primary, so match all 
 * "a/b/*" will need two first segments to be equal to a and b, third can be anything
 * "a/*/b" similarly, first and third need to be equal, second can be anything
-* "a/" url must starts with a and then there can go evertything, meaning both "a/b/c" nad "a/1" will be matched
+* "a/" url must starts with a and then there can go everything, meaning both "a/b/c" and "a/1" will be matched
 * "a/b/" as above, just needs to start with a and then b
 
-After request is matched it goes through ConditionalRequestFilter:
+After request is matched it goes through Filter:
 ```java
-public interface RequestFilter {
-    Response filter(Request request) throws Exception;
+public interface Filter {
+    Response response(Request request);
 }
 ```
 Simple example:
 ```java
-public class AuthorizationFilter implements RequestFilter {
+public final class AuthorizationFilter implements Filter {
 
     private static final String SECRET_TOKEN = "token";
     private static final String AUTHORIZATION_HEADER = "Authorization";
 
     @Override
-    public Response filter(Request request) throws Exception {
-	if (!request.hasHeader(AUTHORIZATION_HEADER)) {
-	    return new ForbiddenResponse();
+    public Response response(Request request) {
+	Response response;
+	if (request.hasHeader(AUTHORIZATION_HEADER)) {
+	    String token = request.header(AUTHORIZATION_HEADER);
+	    boolean valid = token.equals(SECRET_TOKEN);
+	    response = valid ? new OkResponse() : new ForbiddenResponse();
+	} else {
+	    response = new ForbiddenResponse();
 	}
-	String token = request.header(AUTHORIZATION_HEADER);
-	boolean valid = token.equals(SECRET_TOKEN);
-	if (!valid) {
-	    return new ForbiddenResponse();
-	}
-	return new OkResponse();
+	return response;
     }
 
 }
 ```
-If you return ok response, which is response with the code in 200 - 299 range, request will go to next filter or to respondent. In other case, request is interpreted as wrong one and its response is returned to a client.
+If you return ok response, which is a response with the code in 200 - 299 range, request will go to the next filter or to a respondent. In other case, request is interpreted as wrong one and its response is returned to a client.
 ## Customization
-   While reading you may recognized that most of the used abstractions are interfaces, so if you need, you can customize almost everything. For example, if you do not like provided HttpOneProtocol you can create your own implementation of RequestResponseProtocol and give it to RequestResponseConnector or even implement your own Connector and so on. 
+   While reading you may recognized that most of the used abstractions are interfaces, so if you need, you can customize almost everything. For example, if you do not like provided HttpOneProtocol you can create your own implementation of RequestResponseProtocol and give it to RequestResponseConnection or even implement your own Connection and so on. 
 You can provide UrlPattern implementation and have control over determining if request will be handled by a particular respondent.
 ```java
 public interface UrlPattern {
 
-    boolean match(String url);
+    boolean isMatched(String url);
 
-    KeysValues readPathVariables(String url);
+    TypedMap pathVariables(String url);
 
-    KeysValues readParameters(String url);
+    TypedMap parameters(String url);
 
     boolean hasParameters();
 
     boolean hasPathVariables();
 }
 ```
-Or/and customize ToFilterUrlPattern.
+Or/and customize FilterUrlPattern.
 ```java
-public interface ToFilterUrlPattern {
+public interface FilterUrlPattern {
 
     boolean isPrimary();
 
@@ -205,7 +205,7 @@ Or/and customize FileUrlPattern.
 ```java
 public interface FileUrlPattern {
 
-    boolean match(String url);
+    boolean isMatched(String url);
 
     String filePath(String url);
 }
@@ -216,11 +216,12 @@ Server is listening on one thread, but every request is handled on separate one 
 ```java
 Socket socket = serverSocket.accept();
 socket.setSoTimeout(timeout);
-executor.execute(connector.plug(socket));
+this.executor.execute(() -> this.connection.connect(socket));
 ```
 By default Bright Server use Executors.newCachedThreadPool(), which probably will be enough for most cases, but if you need/want to change it, just create Server using constructor.
 ```java
-public Server(int port, int timeout, Executor executor, Connector connector)
+public Server(int port, int timeout, Executor executor, Connection connection)
 ```
 ## Examples
-   >[Examples package.](https://github.com/Iprogrammerr/BrightServer/tree/master/src/main/java/com/iprogrammerr/bright/server/example)
+   * [Examples package](https://github.com/Iprogrammerr/Bright-Server/tree/master/src/main/java/com/iprogrammerr/bright/server/example) 
+  * [Tests](https://github.com/Iprogrammerr/Bright-Server/tree/master/src/test/java/com/iprogrammerr/bright/server)
