@@ -5,15 +5,15 @@ server.start();
 ```
 Note that it will block current thread, ideally for as long as virtual machine is running, so use separate thread if you need to.
 ```java
-Connector connector = new RequestResponseConnector(new HttpOneProtocol(), application);
+Connection connection = new RequestResponseConnection(new HttpOneProtocol(), application);
 ```
-It is a simple interface that handle every socket given it by the Server.
+It is a simple interface that handles every socket given it by the Server.
 ```java
-public interface Connector {
-    Runnable plug(Socket socket);
+public interface Connection {
+    void connect(Socket socket);
 }
 ```
-RequestResponseConnector is suited for most cases implementation that has list of Applications, to which he gives Requests and receives Responses. He has access to Request and Response objects thanks to RequestResponseProtocol.
+RequestResponseConnection is suited for most cases implementation that has a list of Applications, to which he gives Requests and receives Responses. He has access to Request and Response objects thanks to RequestResponseProtocol.
 
 ```java 
 public interface RequestResponseProtocol {
@@ -22,40 +22,37 @@ public interface RequestResponseProtocol {
 
     void write(OutputStream outputStream, Response response) throws Exception;
 
-    boolean closeConnection(Request request);
+    boolean shouldClose(Request request);
 }
 ``` 
 Application is even simpler.
 ```java
 public interface Application {
-    Optional<Response> respond(Request request);
+    Optional<Response> response(Request request);
 }
 ```
-It should return response if it is interested in responding to given request or nothing otherwise. In RequestResponseConnector case, he will return 404 if he hasn't received any response. For most cases, you probably will have just one Application. BrightServer provides WebApplication which implements Application and will be good enough for most use cases. Having explained details, let's see how RequestResponseProtocol is using them together.
+It should return response if it is interested in responding to given request or nothing otherwise. In RequestResponseConnection case, he will return 404 if he hasn't received any response. For most cases, you probably will have just one Application. BrightServer provides HttpApplication which implements Application and will be good enough for most use cases. Having explained details, let's see how RequestResponseConnection is using them together.
 ```java
 @Override
-public Runnable plug(Socket socket) {
-    return () -> {
-        try (InputStream inputStream = socket.getInputStream();
-            OutputStream outputStream = socket.getOutputStream()) {
-	    Request request = protocol.read(inputStream);
-            Response response = respond(request);
-	    protocol.write(outputStream, response);
-	    if (protocol.closeConnection(request)) {
-                socket.close();
-	    }
-	 } catch (Exception exception) {
-	     exception.printStackTrace();
-	     closeConnection(socket);
-        }
-    };
-}
+public void connect(Socket socket) {
+    try (InputStream is = socket.getInputStream(); OutputStream os = socket.getOutputStream()) {
+        Request request = this.protocol.request(is);
+	Response response = response(request);
+	this.protocol.write(os, response);
+	if (this.protocol.shouldClose(request)) {
+	    socket.close();
+	}
+    } catch (Exception e) {
+        e.printStackTrace();
+	close(socket);
+    }
+};
 
-private Response respond(Request request) {
-    for (Application application : applications) {
-        Optional<Response> response = application.respond(request);
-	if (response.isPresent()) {
-	    return response.get();
+private Response response(Request request) {
+    for (Application a : this.applications) {
+        Optional<Response> r = a.response(request);
+	if (r.isPresent()) {
+	    return r.get();
 	}
     }
     return new NotFoundResponse();
