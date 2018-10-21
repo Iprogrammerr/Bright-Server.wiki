@@ -96,7 +96,41 @@ ConditionalRequestFilter authorizationSecondFilter = new PotentialFilter(new Lis
 filters.add(authorizationFilter);
 filters.add(authorizationSecondFilter);
 ```
-Filters work similarly to respondents, but their purpose is different. First argument is again url pattern, second is RequestMethodRule which there are a few handful implementations provided, third is ToFilterUrlPattern for which we have StarSymbolFilterUrlPattern as implementation and the last of is very similiar to Respondent, RequestFilter. Let's focus first on ToFilterUrlPattern:
+Filters work similarly to respondents, but their purpose is different. First argument is again url pattern, second is RequestMethodRule which there are a few handful implementations provided, third is ToFilterUrlPattern for which we have AsteriskFilterUrlPattern as implementation and the last of is very similiar to Respondent, RequestFilter. In the second example(authorizationSecondFilter) another constructor is used. It allows binding one RequestMethodRule and many ToFilterUrlPatterns with one filter. It is also possible to bind one filter to RequestMethodRule and ToFilterUrlPatter pair by using:
+```java
+public PotentialFilter(Filter filter, FilterRule... filterRules) {
+    this(Arrays.asList(filterRules), filter);
+}
+```
+FilterRule is simple interface with handy implementation:
+```java
+public final class ToFilterRequestRule implements FilterRule {
+
+    private final RequestMethodRule methodRule;
+    private final FilterUrlPattern urlPattern;
+
+    public ToFilterRequestRule(RequestMethodRule methodRule, FilterUrlPattern urlPattern) {
+        this.methodRule = methodRule;
+        this.urlPattern = urlPattern;
+    }
+
+    public ToFilterRequestRule(RequestMethodRule methodRule, String urlPattern) {
+        this(methodRule, new AsteriskFilterUrlPattern(urlPattern));
+    }
+
+    @Override
+    public boolean isCompliant(Request value) {
+        return this.methodRule.isCompliant(value.method()) && this.urlPattern.isMatched(value.url());
+    }
+
+    @Override
+    public boolean isPrimary() {
+        return this.urlPattern.isPrimary();
+    }
+
+}
+```
+Now, let's focus first on ToFilterUrlPattern:
 ```java
 public interface ToFilterUrlPattern {
 
