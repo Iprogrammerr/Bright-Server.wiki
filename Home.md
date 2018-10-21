@@ -63,35 +63,38 @@ That's the high level overview, now let's analyze the details.
  
  ```java
 List<ConditionalRespondent> respondents = new ArrayList<>();
-ConditionalRespondent helloRespondent = new HttpRespondent("hello/{id:int}", get, new HelloRespondent());
+ConditionalRespondent helloRespondent = new PotentialRespondent("hello/{id:int}", get, new HelloRespondent());
 respondents.add(helloRespondent);
  ```
  First argument is url pattern which, together with request method, will be used to determine whether or not particular 
 instance of respondent should respond to request. By default HttpRespondent use TypedUrlPattern to determine whether or not he should respond to request and read its parameters and variables. It works as follows. For path variables {key:type} in any part of the url will be bind to (try to) parameter with given key and of described type. Valid types are defined by UrlPatternType and are basically java primitives. From example above "hello/{id:int}" you have guarantee that at the moment of responding to request path variable with key id and of type int will be accessible. It works similarly for query parameters:
  ```java
-ConditionalRespondent complexRespondent = new HttpRespondent("complex/search?message=string&scale=float", post, new ComplexUrlRespondent());
+ConditionalRespondent complexRespondent = new PotentialRespondent("complex/search?message=string&scale=float", post, new ComplexUrlRespondent());
  ```
 Above will require message and scale parameter. As already said, proper implementation of UrlPattern(which TypedUrlPattern is) guarantee that you will have all required by url pattern path variables and parameters at the moment of responding to request.
  ```java
-public class HelloRespondent implements Respondent {
-
-    @Override
-    public Response respond(MatchedRequest request) throws Exception {
-        int id = request.pathVariable("id", Integer.class);
-        String message = "Hello number " + id;
-        return new OkResponse(new TextPlainContentTypeHeader(), message);
+@Override
+public Response response(MatchedRequest request) {
+    Response response;
+    try {
+        int id = request.pathVariables().intValue("id");
+	String message = "Hello number " + id;
+	response = new OkResponse(message);
+    } catch (Exception e) {
+        response = new BadRequestResponse(e.getMessage());
     }
+    return response;
 }
 ```
 ## ConditionalRequestFilter
 ```java
-List<ConditionalRequestFilter> requestFilters = new ArrayList<>();
-ConditionalRequestFilter authorizationFilter = new HttpRequestFilter("*", new AnyRequestMethodRule(),
-	new AuthorizationFilter());
-ConditionalRequestFilter authorizationSecondFilter = new HttpRequestFilter("hello/*",
-	new ListOfRequestMethodRule(get, post), new AuthorizationSecondFreePassFilter());
-requestFilters.add(authorizationFilter);
-requestFilters.add(authorizationSecondFilter);
+List<ConditionalRequestFilter> filters = new ArrayList<>();
+ConditionalRequestFilter authorizationFilter = new PotentialFilter("*", new AnyRequestMethodRule(),
+    new AuthorizationFilter());
+ConditionalRequestFilter authorizationSecondFilter = new PotentialFilter(new ListOfRequestMethodRule(get, post),
+    new AuthorizationSecondFreePassFilter(), "complex/", "hello/*");
+filters.add(authorizationFilter);
+filters.add(authorizationSecondFilter);
 ```
 Filters work similarly to respondents, but their purpose is different. First argument is again url pattern, second is RequestMethodRule which there are a few handful implementations provided, third is ToFilterUrlPattern for which we have StarSymbolFilterUrlPattern as implementation and the last of is very similiar to Respondent, RequestFilter. Let's focus first on ToFilterUrlPattern:
 ```java
